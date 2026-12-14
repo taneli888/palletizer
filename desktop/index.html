@@ -99,6 +99,12 @@
             <label class="check"><input id="allowUprightLay" type="checkbox"><span>竖放</span><em>长作高</em></label>
           </div>
         </div>
+        <div class="carton-lib">
+          <label class="field block"><span>已保存纸箱库</span>
+            <select id="cartonLibrarySelect"><option value="">选择已保存纸箱…</option></select>
+          </label>
+          <button class="btn ghost" id="btnSaveCartonLibrary" type="button">保存当前纸箱到库</button>
+        </div>
         <button class="btn ghost add-carton" id="btnAddCarton" type="button">＋ 添加纸箱</button>
       </section>
 
@@ -313,7 +319,36 @@
       </div>
 
       <div class="tab-pane" id="tab-skus" hidden>
-        <p class="hint sku-hint">导入的每行纸箱会单独测算；点一行即可切换 3D 与推荐。</p>
+        <div class="sku-editor" id="skuEditor" hidden>
+          <div class="sku-editor-head">
+            <b>快速编辑纸箱</b>
+            <span id="skuEditorHint">与左侧表单同步</span>
+          </div>
+          <label class="field block"><span>名称 / 型号</span><input id="skuEditName" type="text" maxlength="40"></label>
+          <div class="field-row three">
+            <label class="field"><span>长</span><input id="skuEditL" type="number" min="0" step="0.1"></label>
+            <label class="field"><span>宽</span><input id="skuEditW" type="number" min="0" step="0.1"></label>
+            <label class="field"><span>高</span><input id="skuEditH" type="number" min="0" step="0.1"></label>
+          </div>
+          <div class="field-row two">
+            <label class="field"><span>订单数量</span><input id="skuEditQty" type="number" min="0" step="1"></label>
+            <label class="field"><span>单箱重量 kg</span><input id="skuEditWeight" type="number" min="0" step="0.01"></label>
+          </div>
+          <div class="orient-opts sku-orient-row">
+            <label class="check"><input id="skuEditSide" type="checkbox"><span>侧立</span></label>
+            <label class="check"><input id="skuEditUpright" type="checkbox"><span>竖放</span></label>
+            <em>摆放方式对全部纸箱生效</em>
+          </div>
+          <div class="sku-editor-actions">
+            <button class="btn primary tiny" id="btnSkuApply" type="button">应用并计算</button>
+            <button class="btn ghost tiny" id="btnSkuSaveLib" type="button">存入纸箱库</button>
+            <button class="btn ghost tiny" id="btnSkuNew" type="button">新建纸箱</button>
+          </div>
+          <label class="field block sku-lib-pick"><span>从纸箱库选择</span>
+            <select id="skuLibrarySelect"><option value="">选择已保存纸箱…</option></select>
+          </label>
+        </div>
+        <p class="hint sku-hint">点一行可切换；上方可直接修改名称、尺寸、数量、重量和摆放方式，改完点“应用并计算”。</p>
         <div id="skuList"></div>
       </div>
     </aside>

@@ -5,6 +5,8 @@
   var XL = window.XlsxLite;
 
   var KEY = 'pallet-stacking-studio.v1';
+  var CARTON_LIB_KEY = 'palletizer.cartons.v1';
+  var cartonLibrary = [];
 
   var DEFAULTS = {
     pallet: { L: 1200, W: 800, H: 1100, base: 145 },
@@ -108,7 +110,168 @@
     return s;
   }
 
+  function loadCartonLibrary() {
+    try {
+      var raw = localStorage.getItem(CARTON_LIB_KEY);
+      if (!raw) return [];
+      var list = JSON.parse(raw);
+      if (!Array.isArray(list)) return [];
+      return list.filter(function (x) {
+        return x && x.l > 0 && x.w > 0 && x.h > 0;
+      }).map(function (x) {
+        return {
+          name: String(x.name || '纸箱'),
+          l: Number(x.l), w: Number(x.w), h: Number(x.h),
+          weight: Math.max(0, Number(x.weight) || 0),
+          allowSide: !!x.allowSide,
+          allowUprightLay: !!x.allowUprightLay
+        };
+      });
+    } catch (e) { return []; }
+  }
+
+  function persistCartonLibrary() {
+    try {
+      localStorage.setItem(CARTON_LIB_KEY, JSON.stringify(cartonLibrary));
+    } catch (e) { /* storage may be disabled */ }
+  }
+
+  function refreshCartonLibrarySelects() {
+    [['#cartonLibrarySelect', '选择已保存纸箱…'], ['#skuLibrarySelect', '选择已保存纸箱…']].forEach(function (pair) {
+      var sel = $(pair[0]);
+      if (!sel) return;
+      var current = sel.value;
+      sel.innerHTML = '<option value="">' + pair[1] + '</option>' + cartonLibrary.map(function (x, i) {
+        return '<option value="' + i + '">' + esc(x.name) + ' · ' +
+          fmt(x.l) + '×' + fmt(x.w) + '×' + fmt(x.h) + '</option>';
+      }).join('');
+      if (current && cartonLibrary[current]) sel.value = current;
+      sel.disabled = !cartonLibrary.length;
+    });
+  }
+
+  function saveCurrentCartonToLibrary() {
+    readForm();
+    var c = clone(state.carton);
+    if (!(c.l > 0 && c.w > 0 && c.h > 0)) {
+      toast('纸箱尺寸不完整，无法保存到纸箱库');
+      return;
+    }
+    var name = String(c.name || '纸箱').trim() || '纸箱';
+    var entry = {
+      name: name, l: c.l, w: c.w, h: c.h,
+      weight: c.weight,
+      allowSide: !!state.opts.allowSide,
+      allowUprightLay: !!state.opts.allowUprightLay
+    };
+    var idx = cartonLibrary.findIndex(function (x) {
+      return x.name.trim().toLowerCase() === name.toLowerCase();
+    });
+    if (idx >= 0) cartonLibrary[idx] = entry;
+    else cartonLibrary.push(entry);
+    persistCartonLibrary();
+    refreshCartonLibrarySelects();
+    toast(idx >= 0 ? '已更新纸箱库：' + name : '已保存到纸箱库：' + name);
+  }
+
+  function applyLibraryEntry(index, fromSku) {
+    var entry = cartonLibrary[index];
+    if (!entry) return;
+    var keepQty = state.carton.qty;
+    state.carton = {
+      name: entry.name, l: entry.l, w: entry.w, h: entry.h,
+      qty: keepQty, weight: entry.weight
+    };
+    state.opts.allowSide = !!entry.allowSide;
+    state.opts.allowUprightLay = !!entry.allowUprightLay;
+    if (skuIndex >= 0 && state.skus[skuIndex]) {
+      state.skus[skuIndex] = clone(state.carton);
+    }
+    fillForm();
+    syncSkuEditorFromState();
+    scheduleSave();
+    setCalcState('已载入纸箱库：' + entry.name + '，点“开始计算”', false);
+    toast('已载入纸箱库：' + entry.name);
+    if (fromSku) {
+      var sel = $('#skuLibrarySelect');
+      if (sel) sel.value = '';
+    } else {
+      var leftSel = $('#cartonLibrarySelect');
+      if (leftSel) leftSel.value = '';
+    }
+  }
+
+  function syncLeftCartonFields(c) {
+    if (!c) return;
+    $('#cartonName').value = c.name;
+    $('#cartonL').value = fmt(c.l);
+    $('#cartonW').value = fmt(c.w);
+    $('#cartonH').value = fmt(c.h);
+    $('#cartonQty').value = fmt(c.qty);
+    $('#cartonWeight').value = c.weight;
+  }
+
+  function syncSkuEditorFromState() {
+    var ed = $('#skuEditor');
+    if (!ed) return;
+    if (skuIndex < 0 || !state.skus[skuIndex]) {
+      ed.hidden = true;
+      return;
+    }
+    ed.hidden = false;
+    var c = state.skus[skuIndex] || state.carton;
+    $('#skuEditName').value = c.name;
+    $('#skuEditL').value = fmt(c.l);
+    $('#skuEditW').value = fmt(c.w);
+    $('#skuEditH').value = fmt(c.h);
+    $('#skuEditQty').value = fmt(c.qty);
+    $('#skuEditWeight').value = c.weight;
+    $('#skuEditSide').checked = !!state.opts.allowSide;
+    $('#skuEditUpright').checked = !!state.opts.allowUprightLay;
+    $('#skuEditorHint').textContent = '正在编辑：' + c.name;
+  }
+
+  function updateSkuRow(c) {
+    if (skuIndex < 0) return;
+    var row = document.querySelector('.sku-item[data-sku="' + skuIndex + '"]');
+    if (!row) return;
+    var strong = row.querySelector('strong');
+    if (strong) strong.textContent = c.name;
+    var meta = row.querySelector('.meta');
+    if (meta) {
+      meta.textContent = fmt(c.l) + '×' + fmt(c.w) + '×' + fmt(c.h) +
+        ' mm · 订单 ' + fmt(c.qty) + ' 箱 · 单托 ' + (meta.textContent.split('单托 ')[1] || '—');
+    }
+  }
+
+  function onSkuEditorInput() {
+    if (skuIndex < 0 || !state.skus[skuIndex]) return;
+    var c = clone(state.skus[skuIndex]);
+    c.name = String($('#skuEditName').value || '').trim() || '纸箱';
+    c.l = Math.max(0, Number($('#skuEditL').value) || 0);
+    c.w = Math.max(0, Number($('#skuEditW').value) || 0);
+    c.h = Math.max(0, Number($('#skuEditH').value) || 0);
+    c.qty = Math.max(0, Number($('#skuEditQty').value) || 0);
+    c.weight = Math.max(0, Number($('#skuEditWeight').value) || 0);
+    state.skus[skuIndex] = c;
+    state.carton = clone(c);
+    syncLeftCartonFields(c);
+    updateSkuRow(c);
+    scheduleSave();
+    setCalcState('参数已修改，点“开始计算”', false);
+  }
+
+  function onSkuOrientationInput() {
+    state.opts.allowSide = $('#skuEditSide').checked;
+    state.opts.allowUprightLay = $('#skuEditUpright').checked;
+    $('#allowSide').checked = state.opts.allowSide;
+    $('#allowUprightLay').checked = state.opts.allowUprightLay;
+    scheduleSave();
+    setCalcState('摆放方式已修改，点“开始计算”', false);
+  }
+
   function scheduleSave() {
+
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
       try {
@@ -1322,6 +1485,7 @@
   function renderSkus() {
     var wrap = $('#skuList');
     var badge = $('#skuCount');
+    syncSkuEditorFromState();
     if (!state.skus.length) {
       badge.hidden = true;
       wrap.innerHTML = '<div class="empty">还没有批量清单。<br>导入 Excel 的多行纸箱后，可在这里逐个比较。</div>';
@@ -1370,6 +1534,7 @@
     if (skuIndex >= 0 && state.skus[skuIndex]) {
       state.skus[skuIndex] = clone(state.carton);
     }
+    syncSkuEditorFromState();
     scheduleSave();
     setCalcState('参数已修改，点“开始计算”', false);
   }
@@ -2210,6 +2375,23 @@
       viewPallet(item.dataset.pallet);
     });
     $('#btnAddCarton').addEventListener('click', addCarton);
+    $('#btnSaveCartonLibrary').addEventListener('click', saveCurrentCartonToLibrary);
+    $('#cartonLibrarySelect').addEventListener('change', function () {
+      if (this.value === '') return;
+      applyLibraryEntry(Number(this.value), false);
+    });
+    $('#skuLibrarySelect').addEventListener('change', function () {
+      if (this.value === '') return;
+      applyLibraryEntry(Number(this.value), true);
+    });
+    $('#btnSkuSaveLib').addEventListener('click', saveCurrentCartonToLibrary);
+    $('#btnSkuApply').addEventListener('click', calculateNow);
+    $('#btnSkuNew').addEventListener('click', addCarton);
+    ['skuEditName', 'skuEditL', 'skuEditW', 'skuEditH', 'skuEditQty', 'skuEditWeight'].forEach(function (id) {
+      $('#' + id).addEventListener('input', onSkuEditorInput);
+    });
+    $('#skuEditSide').addEventListener('change', onSkuOrientationInput);
+    $('#skuEditUpright').addEventListener('change', onSkuOrientationInput);
     $('#skuList').addEventListener('click', function (e) {
       var del = e.target.closest('[data-del]');
       if (del) {
@@ -2316,7 +2498,9 @@
   function init() {
     state.ui = { tab: 'advice', selected: -1, visible: null, only: false, explode: 10 };
     state.palletView = null;
+    cartonLibrary = loadCartonLibrary();
     fillForm();
+    refreshCartonLibrarySelects();
     scene = new Scene3D($('#scene'));
     bindEvents();
     recompute();
