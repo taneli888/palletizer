@@ -103,7 +103,12 @@
           <label class="field block"><span>已保存纸箱库</span>
             <select id="cartonLibrarySelect"><option value="">选择已保存纸箱…</option></select>
           </label>
-          <button class="btn ghost" id="btnSaveCartonLibrary" type="button">保存当前纸箱到库</button>
+          <div class="carton-lib-actions">
+            <button class="btn ghost" id="btnSaveCartonLibrary" type="button">保存当前纸箱到库</button>
+            <button class="btn ghost" id="btnEditLibraryCarton" type="button" disabled>编辑选中</button>
+            <button class="btn ghost danger" id="btnDeleteLibraryCarton" type="button" disabled>删除选中</button>
+          </div>
+          <div class="carton-lib-status" id="cartonLibraryStatus"></div>
         </div>
         <button class="btn ghost add-carton" id="btnAddCarton" type="button">＋ 添加纸箱</button>
       </section>

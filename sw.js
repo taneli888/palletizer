@@ -1,5 +1,5 @@
 /* Palletizer 离线缓存 */
-const CACHE = 'palletizer-v1.9.31';
+const CACHE = 'palletizer-v1.9.32';
 const ASSETS = [
   './',
   './index.html',

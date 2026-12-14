@@ -7,6 +7,8 @@
   var KEY = 'pallet-stacking-studio.v1';
   var CARTON_LIB_KEY = 'palletizer.cartons.v1';
   var cartonLibrary = [];
+  var editingLibraryIndex = -1;
+  var selectedLibraryIndex = -1;
 
   var DEFAULTS = {
     pallet: { L: 1200, W: 800, H: 1100, base: 145 },
@@ -148,6 +150,66 @@
       if (current && cartonLibrary[current]) sel.value = current;
       sel.disabled = !cartonLibrary.length;
     });
+    updateCartonLibraryControls();
+  }
+
+  function updateCartonLibraryControls() {
+    var sel = $('#cartonLibrarySelect');
+    var idx = sel ? Number(sel.value) : -1;
+    selectedLibraryIndex = isFinite(idx) && idx >= 0 ? idx : -1;
+    var has = selectedLibraryIndex >= 0 && !!cartonLibrary[selectedLibraryIndex];
+    var editBtn = $('#btnEditLibraryCarton');
+    var delBtn = $('#btnDeleteLibraryCarton');
+    if (editBtn) editBtn.disabled = !has;
+    if (delBtn) delBtn.disabled = !has;
+    var status = $('#cartonLibraryStatus');
+    if (!status) return;
+    if (editingLibraryIndex >= 0 && cartonLibrary[editingLibraryIndex]) {
+      status.textContent = '正在编辑库中纸箱：' + cartonLibrary[editingLibraryIndex].name + '，保存后会覆盖原记录';
+    } else if (has) {
+      status.textContent = '已选中：' + cartonLibrary[selectedLibraryIndex].name;
+    } else {
+      status.textContent = '';
+    }
+    var saveBtn = $('#btnSaveCartonLibrary');
+    if (saveBtn) saveBtn.textContent = editingLibraryIndex >= 0 ? '更新纸箱库' : '保存当前纸箱到库';
+  }
+
+  function resetLibraryEdit() {
+    editingLibraryIndex = -1;
+    updateCartonLibraryControls();
+  }
+
+  function saveSkuToLibrary() {
+    resetLibraryEdit();
+    saveCurrentCartonToLibrary();
+  }
+
+  function editSelectedLibraryCarton() {
+    var idx = selectedLibraryIndex;
+    if (idx < 0 || !cartonLibrary[idx]) return;
+    editingLibraryIndex = idx;
+    updateCartonLibraryControls();
+    toast('已进入编辑：' + cartonLibrary[idx].name + '，修改后点“更新纸箱库”');
+    var name = $('#cartonName');
+    if (name) name.focus();
+  }
+
+  function deleteSelectedLibraryCarton() {
+    var idx = selectedLibraryIndex;
+    if (idx < 0 || !cartonLibrary[idx]) return;
+    var name = cartonLibrary[idx].name;
+    if (!window.confirm('从纸箱库删除“' + name + '”？')) return;
+    cartonLibrary.splice(idx, 1);
+    if (editingLibraryIndex === idx) editingLibraryIndex = -1;
+    else if (editingLibraryIndex > idx) editingLibraryIndex--;
+    selectedLibraryIndex = -1;
+    persistCartonLibrary();
+    refreshCartonLibrarySelects();
+    var sel = $('#cartonLibrarySelect');
+    if (sel) sel.value = '';
+    updateCartonLibraryControls();
+    toast('已从纸箱库删除：' + name);
   }
 
   function saveCurrentCartonToLibrary() {
@@ -164,14 +226,35 @@
       allowSide: !!state.opts.allowSide,
       allowUprightLay: !!state.opts.allowUprightLay
     };
-    var idx = cartonLibrary.findIndex(function (x) {
-      return x.name.trim().toLowerCase() === name.toLowerCase();
-    });
-    if (idx >= 0) cartonLibrary[idx] = entry;
-    else cartonLibrary.push(entry);
+    var idx = -1;
+    var wasEditing = editingLibraryIndex >= 0 && !!cartonLibrary[editingLibraryIndex];
+    if (wasEditing) {
+      idx = editingLibraryIndex;
+      var dup = cartonLibrary.findIndex(function (x, i) {
+        return i !== idx && x.name.trim().toLowerCase() === name.toLowerCase();
+      });
+      if (dup >= 0) {
+        cartonLibrary.splice(dup, 1);
+        if (dup < idx) idx--;
+      }
+      cartonLibrary[idx] = entry;
+    } else {
+      idx = cartonLibrary.findIndex(function (x) {
+        return x.name.trim().toLowerCase() === name.toLowerCase();
+      });
+      if (idx >= 0) cartonLibrary[idx] = entry;
+      else {
+        cartonLibrary.push(entry);
+        idx = cartonLibrary.length - 1;
+      }
+    }
+    editingLibraryIndex = -1;
     persistCartonLibrary();
     refreshCartonLibrarySelects();
-    toast(idx >= 0 ? '已更新纸箱库：' + name : '已保存到纸箱库：' + name);
+    var sel = $('#cartonLibrarySelect');
+    if (sel) sel.value = String(idx);
+    updateCartonLibraryControls();
+    toast(wasEditing ? '已更新纸箱库：' + name : '已保存到纸箱库：' + name);
   }
 
   function applyLibraryEntry(index, fromSku) {
@@ -196,8 +279,10 @@
       var sel = $('#skuLibrarySelect');
       if (sel) sel.value = '';
     } else {
+      selectedLibraryIndex = index;
       var leftSel = $('#cartonLibrarySelect');
-      if (leftSel) leftSel.value = '';
+      if (leftSel) leftSel.value = String(index);
+      updateCartonLibraryControls();
     }
   }
 
@@ -1663,6 +1748,7 @@
   }
 
   function addCarton() {
+    resetLibraryEdit();
     readForm();
     if (skuIndex >= 0 && state.skus[skuIndex]) {
       state.skus[skuIndex] = clone(state.carton);
@@ -2376,15 +2462,18 @@
     });
     $('#btnAddCarton').addEventListener('click', addCarton);
     $('#btnSaveCartonLibrary').addEventListener('click', saveCurrentCartonToLibrary);
+    $('#btnEditLibraryCarton').addEventListener('click', editSelectedLibraryCarton);
+    $('#btnDeleteLibraryCarton').addEventListener('click', deleteSelectedLibraryCarton);
     $('#cartonLibrarySelect').addEventListener('change', function () {
-      if (this.value === '') return;
+      if (this.value === '') { updateCartonLibraryControls(); return; }
+      editingLibraryIndex = -1;
       applyLibraryEntry(Number(this.value), false);
     });
     $('#skuLibrarySelect').addEventListener('change', function () {
       if (this.value === '') return;
       applyLibraryEntry(Number(this.value), true);
     });
-    $('#btnSkuSaveLib').addEventListener('click', saveCurrentCartonToLibrary);
+    $('#btnSkuSaveLib').addEventListener('click', saveSkuToLibrary);
     $('#btnSkuApply').addEventListener('click', calculateNow);
     $('#btnSkuNew').addEventListener('click', addCarton);
     ['skuEditName', 'skuEditL', 'skuEditW', 'skuEditH', 'skuEditQty', 'skuEditWeight'].forEach(function (id) {

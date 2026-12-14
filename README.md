@@ -3,7 +3,7 @@
 **托盘码放测算台**  
 A responsive pallet loading calculator for iPhone, iPad and desktop.
 
-**v1.9.31：桌面版增加纸箱库（保存型号/尺寸/重量/摆放方式，下拉载入）；纸箱清单上方增加快速编辑区，名称、尺寸、数量、重量和摆放方式与左侧表单双向同步。**
+**v1.9.32：纸箱库支持选中后重新编辑、改名、改尺寸并覆盖原记录，也可删除库中纸箱；保存按钮在编辑状态变为“更新纸箱库”。**
 
 > 目标部署地址：<https://taneli888.github.io/palletizer/>  
 > GitHub 仓库：<https://github.com/taneli888/palletizer>  
